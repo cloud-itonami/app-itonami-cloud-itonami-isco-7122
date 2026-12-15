@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-7122
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.floortilesitecoordination.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-7122")
+  (:iri-base "https://itonami.cloud/ns/floor-tile-site-coordination#")
+
+  (class :floor-tile-site-coordination/InstallationSite
+    (:extends [:kotoba/Resource])
+    (:implements [:floor-tile-site-coordination/DomainGovernedArtifact])
+    (:primary-key :floor-tile-site-coordination/siteId)
+    (:required [:floor-tile-site-coordination/siteId :floor-tile-site-coordination/siteName :floor-tile-site-coordination/floorAreaSquareMeters :floor-tile-site-coordination/siteStatus :floor-tile-site-coordination/startDate :floor-tile-site-coordination/endDate :floor-tile-site-coordination/decisionId])
+    (:invariant "Every state transition must pass through the :intake -> :advise -> :govern -> :decide pipeline before reaching :commit.")
+    (:meaning "State-graph orchestrator managing the lifecycle of site coordination from intake through commit."))
+
+  (class :floor-tile-site-coordination/CrewMember
+    (:extends [:kotoba/Resource])
+    (:implements [:floor-tile-site-coordination/DomainGovernedArtifact])
+    (:primary-key :floor-tile-site-coordination/crewMemberId)
+    (:required [:floor-tile-site-coordination/crewMemberId :floor-tile-site-coordination/memberName :floor-tile-site-coordination/role :floor-tile-site-coordination/certificationLevel :floor-tile-site-coordination/isActive :floor-tile-site-coordination/lastUpdated :floor-tile-site-coordination/siteId :floor-tile-site-coordination/taskId])
+    (:invariant "No decision may bypass the governor; hard constraints trigger :hold and require human-in-the-loop escalation.")
+    (:meaning "Independent governance gate that approves, holds, or escalates decisions made by the actor."))
+
+  (class :floor-tile-site-coordination/SupplyOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:floor-tile-site-coordination/DomainGovernedArtifact])
+    (:primary-key :floor-tile-site-coordination/orderId)
+    (:required [:floor-tile-site-coordination/orderId :floor-tile-site-coordination/materialType :floor-tile-site-coordination/quantity :floor-tile-site-coordination/unitCost :floor-tile-site-coordination/deliveryDate :floor-tile-site-coordination/orderStatus :floor-tile-site-coordination/siteId])
+    (:invariant "Advisor output is advisory only and never directly mutates site state without governor approval.")
+    (:meaning "Advisory component that provides recommendations on scheduling, crew assignment, and supply logistics."))
+
+  (class :floor-tile-site-coordination/WorkTask
+    (:extends [:kotoba/Resource])
+    (:implements [:floor-tile-site-coordination/DomainGovernedArtifact])
+    (:primary-key :floor-tile-site-coordination/taskId)
+    (:required [:floor-tile-site-coordination/taskId :floor-tile-site-coordination/taskDescription :floor-tile-site-coordination/estimatedHours :floor-tile-site-coordination/taskStatus :floor-tile-site-coordination/priority :floor-tile-site-coordination/siteId])
+    (:invariant "Entries are append-only and cannot be modified or deleted once recorded.")
+    (:meaning "Immutable append-only log ensuring traceability of all site coordination actions."))
+
+  (class :floor-tile-site-coordination/GovernorDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:floor-tile-site-coordination/DomainGovernedArtifact])
+    (:primary-key :floor-tile-site-coordination/decisionId)
+    (:required [:floor-tile-site-coordination/decisionId :floor-tile-site-coordination/decisionType :floor-tile-site-coordination/reasoning :floor-tile-site-coordination/requiresApproval :floor-tile-site-coordination/decidedAt :floor-tile-site-coordination/governorVersion])
+    (:invariant "Supply orders must be linked to a valid installation site and cannot exceed material requirements.")
+    (:meaning "Logistics coordination component managing material orders and delivery scheduling."))
+
+  (class :floor-tile-site-coordination/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:floor-tile-site-coordination/DomainGovernedArtifact])
+    (:primary-key :floor-tile-site-coordination/entryId)
+    (:required [:floor-tile-site-coordination/entryId :floor-tile-site-coordination/actionType :floor-tile-site-coordination/actorId :floor-tile-site-coordination/targetEntityId :floor-tile-site-coordination/recordedAt :floor-tile-site-coordination/isImmutable])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An immutable record of an action or state change within the site coordination system for traceability."))
+
+  (relation :floor-tile-site-coordination/siteHasCrewMembers
+    (:from :floor-tile-site-coordination/InstallationSite)
+    (:to :floor-tile-site-coordination/CrewMember)
+    (:foreign-key :floor-tile-site-coordination/siteId))
+
+  (relation :floor-tile-site-coordination/siteHasSupplyOrders
+    (:from :floor-tile-site-coordination/InstallationSite)
+    (:to :floor-tile-site-coordination/SupplyOrder)
+    (:foreign-key :floor-tile-site-coordination/siteId))
+
+  (relation :floor-tile-site-coordination/siteHasWorkTasks
+    (:from :floor-tile-site-coordination/InstallationSite)
+    (:to :floor-tile-site-coordination/WorkTask)
+    (:foreign-key :floor-tile-site-coordination/siteId))
+
+  (relation :floor-tile-site-coordination/workTaskAssignedToCrewMember
+    (:from :floor-tile-site-coordination/WorkTask)
+    (:to :floor-tile-site-coordination/CrewMember)
+    (:foreign-key :floor-tile-site-coordination/taskId))
+
+  (relation :floor-tile-site-coordination/governorDecisionGovernsSite
+    (:from :floor-tile-site-coordination/GovernorDecision)
+    (:to :floor-tile-site-coordination/InstallationSite)
+    (:foreign-key :floor-tile-site-coordination/decisionId))
+
+  (action :floor-tile-site-coordination/create-installation-site
+    (:target :floor-tile-site-coordination/InstallationSite)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a new installation site record with initial scheduling parameters."))
+
+  (action :floor-tile-site-coordination/assign-crew-to-task
+    (:target :floor-tile-site-coordination/WorkTask)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Assign one or more crew members to a specific work task within a site."))
+
+  (action :floor-tile-site-coordination/submit-supply-order
+    (:target :floor-tile-site-coordination/SupplyOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create and submit a new supply order for materials needed at an installation site."))
+
+  (action :floor-tile-site-coordination/request-governor-approval
+    (:target :floor-tile-site-coordination/GovernorDecision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Submit a site operation for governor review and approval under the actor-governor pattern."))
+
+  (action :floor-tile-site-coordination/record-audit-entry
+    (:target :floor-tile-site-coordination/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Append an immutable audit ledger entry documenting a state change or action."))
+
+)
